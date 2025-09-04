@@ -1,0 +1,28 @@
+<resources>
+    <!-- Reply Preference -->
+    <string-array name="resolution_entries">
+        <item>1280×720</item>
+        <item>1920×1080</item>
+        <item>2560×1440</item>
+        <item>3840×2160</item>
+    </string-array>
+
+    <string-array name="resolution_values">
+        <item>720p</item>
+        <item>1080p</item>
+        <item>2k</item>
+        <item>4k</item>
+    </string-array>
+
+    <string-array name="continous_shot_entries">
+        <item>10张</item>
+        <item>20张</item>
+        <item>30张</item>
+    </string-array>
+
+    <string-array name="continous_shot_values">
+        <item>10</item>
+        <item>20</item>
+        <item>30</item>
+    </string-array>
+</resources>

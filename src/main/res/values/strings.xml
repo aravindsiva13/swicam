@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">SwitchCamera</string>
+    <!-- TODO: Remove or change this placeholder text -->
+    <string name="hello_blank_fragment">Hello blank fragment</string>
+    <string name="title_activity_settings">SettingsActivity</string>
+
+    <!-- Preference Titles -->
+    <string name="messages_header">预览</string>
+    <string name="gps_header">GPS</string>
+    <string name="take_picture_header">拍照</string>
+
+    <!-- Messages Preferences -->
+    <string name="signature_title">Your signature</string>
+    <string name="reply_title">分辨率</string>
+    <string name="continuous_shot_title">连拍</string>
+    <string name="continuous_shot_number_title">连拍张数</string>
+
+    <string name="continuous_shot_number_on">连续拍摄</string>
+    <string name="continuous_shot_number_off">拍完即停</string>
+
+    <!-- Sync Preferences -->
+    <string name="gps_title">GPS location</string>
+    <string name="attachment_title">Download incoming attachments</string>
+    <string name="attachment_summary_on">Automatically download attachments for incoming emails
+    </string>
+    <string name="attachment_summary_off">Only download attachments when manually requested</string>
+    <string name="startTest">start</string>
+    <string name="stopTest">stop</string>
+</resources>

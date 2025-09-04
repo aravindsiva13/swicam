@@ -1,0 +1,57 @@
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="@string/messages_header">
+
+        <EditTextPreference
+            app:icon="@drawable/beautify_on"
+            app:isPreferenceVisible="false"
+            app:key="signature"
+            app:title="@string/signature_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="1280×720"
+            app:entries="@array/resolution_entries"
+            app:entryValues="@array/resolution_values"
+            app:icon="@drawable/candlelight"
+            app:key="resolution"
+            app:title="@string/reply_title"
+            app:useSimpleSummaryProvider="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/gps_header">
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/gps_location"
+            app:key="gps"
+            app:title="@string/gps_title" />
+
+        <SwitchPreferenceCompat
+            app:dependency="gps"
+            app:isPreferenceVisible="false"
+            app:key="attachment"
+            app:summaryOff="@string/attachment_summary_off"
+            app:summaryOn="@string/attachment_summary_on"
+            app:title="@string/attachment_title" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/take_picture_header">
+        <SwitchPreferenceCompat
+            app:icon="@drawable/continuous_shot"
+            app:key="continuous_shot"
+            app:summaryOff="@string/continuous_shot_number_off"
+            app:summaryOn="@string/continuous_shot_number_on"
+            app:title="@string/continuous_shot_title" />
+
+        <ListPreference
+            app:dependency="continuous_shot"
+            app:entries="@array/continous_shot_entries"
+            app:entryValues="@array/continous_shot_values"
+            app:key="continuous_shot_number"
+            app:title="@string/continuous_shot_number_title"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+</PreferenceScreen>

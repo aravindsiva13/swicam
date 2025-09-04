@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    tools:context=".PreviewFragment">
+
+    <FrameLayout
+        android:id="@+id/frameLayout0"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#4285f4">
+
+        <Button
+            android:id="@+id/open0"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|start"
+            android:layout_marginStart="1dp"
+            android:text="开video0"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/takePicture0"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|start"
+            android:layout_marginStart="95dp"
+            android:text="拍照"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/recordVideo0"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|start"
+            android:layout_marginStart="185dp"
+            android:text="开始录像"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/settings"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|end"
+            android:layout_marginEnd="1dp"
+            android:text="设置"
+            android:textSize="16sp" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/record_duration0"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical|start"
+        android:layout_marginStart="180dp"
+        android:text="00:00:00"
+        android:textSize="16sp" />
+
+    <TextureView
+        android:id="@+id/textureview0"
+        android:layout_width="match_parent"
+        android:layout_height="360dp" />
+
+    <FrameLayout
+        android:id="@+id/frameLayout1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#4285f4">
+
+        <Button
+            android:id="@+id/open1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|start"
+            android:layout_marginStart="2dp"
+            android:text="开video1"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/takePicture1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|start"
+            android:layout_marginStart="110dp"
+            android:text="拍照"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/recordVideo1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|start"
+            android:layout_marginStart="215dp"
+            android:text="开始录像"
+            android:textSize="16sp" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/record_duration1"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical|start"
+        android:layout_marginStart="180dp"
+        android:text="00:00:00"
+        android:textSize="16sp" />
+
+    <TextureView
+        android:id="@+id/textureview1"
+        android:layout_width="match_parent"
+        android:layout_height="260dp" />
+
+</LinearLayout>

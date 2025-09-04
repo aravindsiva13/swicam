@@ -1,0 +1,812 @@
+package com.quectel.switchcamera;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.ImageFormat;
+import android.graphics.SurfaceTexture;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CameraMetadata;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbManager;
+import android.media.Image;
+import android.media.ImageReader;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.util.Log;
+import android.view.LayoutInflater;
+import android.view.Surface;
+import android.view.TextureView;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
+import androidx.fragment.app.Fragment;
+import androidx.legacy.app.ActivityCompat;
+import androidx.legacy.app.FragmentCompat;
+import androidx.preference.PreferenceManager;
+
+import java.io.BufferedOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.text.SimpleDateFormat;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.Locale;
+import java.util.concurrent.Semaphore;
+
+public class PreviewFragment extends Fragment implements FragmentCompat.OnRequestPermissionsResultCallback, View.OnClickListener {
+
+    private final static String TAG = "czl";
+    private static final String ARG_PARAM1 = "param1";
+    private static final String ARG_PARAM2 = "param2";
+    private Semaphore mCameraOpenCloseLock = new Semaphore(1);
+    private byte[] mdata;
+    private boolean readFlag = false;
+    private boolean openFlag0 = false;
+    private boolean openFlag1 = false;
+    private String mParam1;
+    private String mParam2;
+    ImageReader mImageReader;
+    private static int PREVIEW_WIDTH_NOW = 1280;
+    private static int PREVIEW_HEIGHT_NOW = 720;
+    YuvUtil myyuv;
+    int realID = 0;
+
+    private static final int REQUEST_CAMERA_PERMISSION = 1;
+    private static final String[] CAMERA_PERMISSIONS = {
+            Manifest.permission.CAMERA,
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.READ_EXTERNAL_STORAGE
+    };
+
+    private CameraManager manager;
+
+    private Thread myThread;
+
+    static {
+        System.loadLibrary("native-lib");
+    }
+
+    private CameraDevice mCameraDevice0, mCameraDevice1;
+    private TextureView mTextureView0, mTextureView1;
+    private Button open0Button, open1Button;
+
+    private CaptureRequest.Builder mPreviewBuilder0, mPreviewBuilder1;
+    private Handler mBackgroundHandler0, mBackgroundHandler1;
+    private HandlerThread mBackgroundThread;
+    private CameraCaptureSession mPreviewSession0, mPreviewSession1;
+
+    private ImageReader rawImageReader0, rawImageReader1;
+    private Surface previewSurface0, previewSurface1;
+
+    private IntentFilter filter;
+    private USBReceiver mUsbReceiver;
+    private class USBReceiver extends BroadcastReceiver {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            // 这里可以拿到插入的USB设备对象
+            UsbDevice usbDevice = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+            //Log.d(TAG, "usb device name : " + usbDevice.getDeviceName());
+            //Log.d(TAG, "usb device pro name : " + usbDevice.getProductName());
+            //Log.d(TAG, "usb device mVendorId : " + usbDevice.getVendorId());
+            int venderId = usbDevice.getVendorId();
+            switch (intent.getAction()) {
+                case UsbManager.ACTION_USB_DEVICE_ATTACHED: // 插入USB设备
+                    Log.d(TAG, "czlappxxxxx usb device ACTION_USB_DEVICE_ATTACHED");
+                    realID = 1;
+                    Log.d(TAG, "czlappxxxxx onClick||realID =" + realID);
+                    if (mTextureView0.isAvailable()) {
+                        Log.d(TAG, "available");
+                        setUpImageReader0();
+                        openCamera0(realID + "");
+                    } else {
+                        mTextureView0.setSurfaceTextureListener(mSurfaceTextureListener0);
+                    }
+                    break;
+                case UsbManager.ACTION_USB_DEVICE_DETACHED: // 拔出USB设备
+                    Log.d(TAG, "czlappxxxxx usb device ACTION_USB_DEVICE_DETACHED");
+                    uninit_camera();
+                    closeCamera0();
+                    break;
+            }
+        }
+    }
+
+    private CameraDevice.StateCallback mStateCallback0 = new CameraDevice.StateCallback() {
+        @RequiresApi(api = Build.VERSION_CODES.P)
+        @Override
+        public void onOpened(@NonNull CameraDevice cameraDevice) {
+            Log.d(TAG, "czlapp onOpened");
+            mCameraDevice0 = cameraDevice;
+            //setUpImageReader0();
+            //ImageReaderStart();
+            startPreview0();
+        }
+
+        @Override
+        public void onDisconnected(@NonNull CameraDevice cameraDevice) {
+        }
+
+        @Override
+        public void onError(@NonNull CameraDevice cameraDevice, int i) {
+        }
+    };
+
+    private CameraDevice.StateCallback mStateCallback1 = new CameraDevice.StateCallback() {
+        @RequiresApi(api = Build.VERSION_CODES.P)
+        @Override
+        public void onOpened(@NonNull CameraDevice cameraDevice) {
+            Log.d(TAG, "onOpened");
+            mCameraDevice1 = cameraDevice;
+            setUpImageReader1();
+            startPreview1();
+        }
+
+        @Override
+        public void onDisconnected(@NonNull CameraDevice cameraDevice) {
+        }
+
+        @Override
+        public void onError(@NonNull CameraDevice cameraDevice, int i) {
+        }
+    };
+
+    private TextureView.SurfaceTextureListener mSurfaceTextureListener0 = new TextureView.SurfaceTextureListener() {
+        @Override
+        public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surfaceTexture, int i, int i1) {
+            openCamera0(0 + "");
+        }
+
+        @Override
+        public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture surfaceTexture, int i, int i1) {
+        }
+
+        @Override
+        public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture surfaceTexture) {
+            return false;
+        }
+
+        @Override
+        public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
+        }
+    };
+
+    private TextureView.SurfaceTextureListener mSurfaceTextureListener1 = new TextureView.SurfaceTextureListener() {
+        @Override
+        public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surfaceTexture, int i, int i1) {
+            openCamera1(1 + "");
+        }
+
+        @Override
+        public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture surfaceTexture, int i, int i1) {
+        }
+
+        @Override
+        public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture surfaceTexture) {
+            return false;
+        }
+
+        @Override
+        public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
+        }
+    };
+
+    public static PreviewFragment getInstance() {
+        return new PreviewFragment();
+    }
+
+    public static PreviewFragment newInstance(String param1, String param2) {
+        PreviewFragment fragment = new PreviewFragment();
+        Bundle args = new Bundle();
+        args.putString(ARG_PARAM1, param1);
+        args.putString(ARG_PARAM2, param2);
+        fragment.setArguments(args);
+        return fragment;
+    }
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (getArguments() != null) {
+            mParam1 = getArguments().getString(ARG_PARAM1);
+            mParam2 = getArguments().getString(ARG_PARAM2);
+        }
+        manager = (CameraManager) requireActivity().getSystemService(Context.CAMERA_SERVICE);
+    }
+
+    @Override
+    public void onAttach(@NonNull Context context) {
+        super.onAttach(context);
+        Log.d(TAG, "onAttach");
+        filter = new IntentFilter();
+        filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
+        filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
+        mUsbReceiver = new USBReceiver();
+        context.registerReceiver(mUsbReceiver, filter);
+    }
+
+    @Override
+    public View onCreateView(LayoutInflater inflater, ViewGroup container,
+                             Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_preview, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        mTextureView0 = view.findViewById(R.id.textureview0);
+        mTextureView1 = view.findViewById(R.id.textureview1);
+        open0Button = view.findViewById(R.id.open0);
+        open1Button = view.findViewById(R.id.open1);
+
+        open0Button.setOnClickListener(this);
+        open1Button.setOnClickListener(this);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        String[] camerIdList = new String[0];
+        try {
+            camerIdList = manager.getCameraIdList();
+        } catch (CameraAccessException e) {
+            e.printStackTrace();
+        }
+        Log.d(TAG, "ssssssssssssssssssssss camerIdList.length =" + camerIdList.length);
+        startBackgroundThread();
+        setUpConfigations();
+
+        if (!hasPermissionsGranted(CAMERA_PERMISSIONS)) {
+            Log.d(TAG, "hasPermissionsGranted");
+            requestCameraPermission();
+            return;
+        }
+    }
+
+    private boolean hasPermissionsGranted(String[] permissions) {
+        for (String permission : permissions) {
+            if (ActivityCompat.checkSelfPermission(getActivity(), permission)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+
+    private void requestCameraPermission() {
+        if (shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+        } else {
+            requestPermissions(CAMERA_PERMISSIONS, REQUEST_CAMERA_PERMISSION);
+        }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        Log.d(TAG, "onPause");
+        readFlag = false;
+        //myThread.interrupt();
+        closeCamera0();
+        closeCamera1();
+        uninit_camera();
+
+        this.getActivity().finish();
+        Log.d(TAG, "onPause finish");
+    }
+
+    @Override
+    public void onDetach() {
+        super.onDetach();
+        Log.d(TAG, "onDetach");
+        getActivity().unregisterReceiver(mUsbReceiver);
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        Log.d(TAG, "onStop");
+    }
+
+    @SuppressLint("MissingPermission")
+    private void openCamera0(String cameraId) {
+
+        final Activity activity = getActivity();
+        if (null == activity || activity.isFinishing()) {
+            return;
+        }
+        Log.d(TAG, "openCamera||cameraId =" + cameraId);
+        try {
+            manager.openCamera(cameraId, mStateCallback0, null);
+        } catch (CameraAccessException e) {
+            e.printStackTrace();
+        }
+        //ImageReaderStart();
+    }
+
+    @SuppressLint("MissingPermission")
+    private void openCamera1(String cameraId) {
+        final Activity activity = getActivity();
+        if (null == activity || activity.isFinishing()) {
+            return;
+        }
+        Log.d(TAG, "openCamera||cameraId =" + cameraId);
+        try {
+            manager.openCamera(cameraId, mStateCallback1, null);
+        } catch (CameraAccessException e) {
+            e.printStackTrace();
+        }
+    }
+
+
+    @RequiresApi(api = Build.VERSION_CODES.P)
+    private void startPreview0() {
+        SurfaceTexture mSurfaceTexture = mTextureView0.getSurfaceTexture();
+        assert mSurfaceTexture != null;
+        Log.d(TAG, "startPreview||PREVIEW_WIDTH_NOW =" + PREVIEW_WIDTH_NOW);
+        mSurfaceTexture.setDefaultBufferSize(PREVIEW_WIDTH_NOW, PREVIEW_HEIGHT_NOW);
+        try {
+            mPreviewBuilder0 = mCameraDevice0.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            previewSurface0 = new Surface(mSurfaceTexture);
+            mPreviewBuilder0.addTarget(previewSurface0);
+
+            Surface rawSurface = rawImageReader0.getSurface();
+            mPreviewBuilder0.addTarget(rawSurface);
+            mCameraDevice0.createCaptureSession(Arrays.asList(previewSurface0, rawSurface), new CameraCaptureSession.StateCallback() {
+                @Override
+                public void onConfigured(@NonNull CameraCaptureSession cameraCaptureSession) {
+                    mPreviewSession0 = cameraCaptureSession;
+                    updatePreview0();
+                    Log.d(TAG, "harrison||onConfigured");
+
+                }
+
+                @Override
+                public void onConfigureFailed(@NonNull CameraCaptureSession cameraCaptureSession) {
+
+                }
+            }, mBackgroundHandler0);
+        } catch (CameraAccessException e) {
+            e.printStackTrace();
+        }
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.P)
+    private void startPreview1() {
+        SurfaceTexture mSurfaceTexture = mTextureView1.getSurfaceTexture();
+        assert mSurfaceTexture != null;
+        Log.d(TAG, "startPreview||PREVIEW_WIDTH_NOW =" + PREVIEW_WIDTH_NOW);
+        mSurfaceTexture.setDefaultBufferSize(PREVIEW_WIDTH_NOW, PREVIEW_HEIGHT_NOW);
+        try {
+            mPreviewBuilder1 = mCameraDevice1.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            previewSurface1 = new Surface(mSurfaceTexture);
+            mPreviewBuilder1.addTarget(previewSurface1);
+
+            Surface rawSurface = rawImageReader1.getSurface();
+//            mPreviewBuilder.addTarget(rawSurface);
+//            Collections.singletonList(previewSurface)
+//            Arrays.asList(previewSurface, rawSurface);
+            mCameraDevice1.createCaptureSession(Arrays.asList(previewSurface1, rawSurface), new CameraCaptureSession.StateCallback() {
+                @Override
+                public void onConfigured(@NonNull CameraCaptureSession cameraCaptureSession) {
+                    mPreviewSession1 = cameraCaptureSession;
+                    updatePreview1();
+                    Log.d(TAG, "harrison||onConfigured");
+
+                }
+
+                @Override
+                public void onConfigureFailed(@NonNull CameraCaptureSession cameraCaptureSession) {
+
+                }
+            }, mBackgroundHandler1);
+        } catch (CameraAccessException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void updatePreview0() {
+        if (null == mCameraDevice0) {
+            return;
+        }
+        try {
+            setUpCaptureRequestBuilder(mPreviewBuilder0);
+            HandlerThread thread = new HandlerThread("CameraPreview");
+            thread.start();
+            mPreviewSession0.setRepeatingRequest(mPreviewBuilder0.build(), null, mBackgroundHandler0);
+        } catch (CameraAccessException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void updatePreview1() {
+        if (null == mCameraDevice1) {
+            return;
+        }
+        try {
+            setUpCaptureRequestBuilder(mPreviewBuilder1);
+            HandlerThread thread = new HandlerThread("CameraPreview");
+            thread.start();
+            mPreviewSession1.setRepeatingRequest(mPreviewBuilder1.build(), null, mBackgroundHandler1);
+        } catch (CameraAccessException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void setUpCaptureRequestBuilder(CaptureRequest.Builder builder) {
+        builder.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO);
+    }
+
+
+    private void startBackgroundThread() {
+        mBackgroundThread = new HandlerThread("CameraBackground");
+        mBackgroundThread.start();
+        mBackgroundHandler0 = new Handler(mBackgroundThread.getLooper());
+        mBackgroundHandler1 = new Handler(mBackgroundThread.getLooper());
+    }
+
+    private void closeCamera0() {
+        Log.i(TAG, "closeCamera0");
+        readFlag = false;
+        try {
+            mCameraOpenCloseLock.acquire();
+            closePreviewSession0();
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    if (mCameraDevice0 != null) {
+                        //if (openCamera) {
+                        mCameraDevice0.close();
+                        mCameraDevice0 = null;
+                        Log.e(TAG, "mCameraDevice0   closed");
+                        //}
+                    }
+                }
+            }).start();
+        } catch (InterruptedException e) {
+            throw new RuntimeException("Interrupted while trying to lock camera closing.", e);
+        } catch (IllegalStateException e) {
+            Log.e(TAG, "closeCamera: mCaptureSession - ", e);
+        } catch (Exception e) {
+            Log.e(TAG, "closeCamera: mCaptureSession - ", e);
+        } finally {
+            mCameraOpenCloseLock.release();
+        }
+    }
+
+    private void closeCamera1() {
+        Log.i(TAG, "closeCamera1");
+        try {
+            mCameraOpenCloseLock.acquire();
+            closePreviewSession1();
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    if (mCameraDevice1 != null) {
+                        mCameraDevice1.close();
+                        mCameraDevice1 = null;
+                        Log.e(TAG, "mCameraDevice1   closed");
+                    }
+                }
+            }).start();
+        } catch (InterruptedException e) {
+            throw new RuntimeException("Interrupted while trying to lock camera closing.", e);
+        } catch (IllegalStateException e) {
+            Log.e(TAG, "closeCamera: mCaptureSession - ", e);
+        } catch (Exception e) {
+            Log.e(TAG, "closeCamera: mCaptureSession - ", e);
+        } finally {
+            mCameraOpenCloseLock.release();
+        }
+    }
+
+    private void closePreviewSession0() {
+        if (mPreviewSession0 != null) {
+            mPreviewSession0.close();
+            mPreviewSession0 = null;
+        }
+        if (rawImageReader0 != null) {
+            rawImageReader0.close();
+            rawImageReader0 = null;
+        }
+    }
+
+    private void closePreviewSession1() {
+        if (mPreviewSession1 != null) {
+            mPreviewSession1.close();
+            mPreviewSession1 = null;
+        }
+        if (rawImageReader1 != null) {
+            rawImageReader1.close();
+            rawImageReader1 = null;
+        }
+    }
+
+    private void stopWriteBuffer() {
+        readFlag = false;
+        //myThread.interrupt();
+    }
+
+    private void startWriteBuffer() {
+
+        try {
+            mdata = new byte[1280 * 720 * 3 / 2]; // [mWidth * mHeight * numbuf];
+            int init_camera = init_camera(1280, 720); // (mWidth, mHeight);
+            Log.d(TAG, "startWriteBuffer init_camera = " + init_camera);
+            if (init_camera == 1) {
+                readFlag = true;
+                //myThread = new Thread(new ToolRunnable());
+                //myThread.start();
+            } else {
+                Log.d(TAG, "startWriteBuffer open camera erro");
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+    }
+
+    class ToolRunnable implements Runnable {
+        @Override
+        public void run() {
+            while (readFlag) {
+                // 获取指定文件对应的输入流
+                FileInputStream fis;
+                File myfile;
+                try {
+                    myfile = new File(Environment.getExternalStorageDirectory(), "in2_1280_720.yuv");
+                    fis = new FileInputStream(myfile);
+                    fis.read(mdata, 0, 1280 * 720 * 3 / 2);
+                    fis.close();
+                    Log.d(TAG, "startWriteBuffer 111111");
+                    startWriteBuffer(mdata);
+                    Thread.sleep(1000);
+                    myfile = new File(Environment.getExternalStorageDirectory(), "in1_1280_720.yuv");
+                    fis = new FileInputStream(myfile);
+                    fis.read(mdata, 0, 1280 * 720 * 3 / 2);
+                    fis.close();
+                    Log.d(TAG, "startWriteBuffer 22222");
+                    startWriteBuffer(mdata);
+                    Thread.sleep(1000);
+                } catch (FileNotFoundException e) {
+                    Log.e(TAG, "open file fail FileNotFoundException");
+                    readFlag = false;
+                } catch (IOException e) {
+                    Log.e(TAG, "open file fail IOException");
+                    readFlag = false;
+                } catch (InterruptedException e) {
+                    Log.e(TAG, "open file fail InterruptedException");
+                    readFlag = false;
+                }
+            }
+        }
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.P)
+    @Override
+    public void onClick(View view) {
+        switch (view.getId()) {
+            case R.id.open0:
+                if (!openFlag0) {
+                    openFlag0 = true;
+                    open0Button.setText("关闭真实摄像头");
+             //       closeCamera0();
+                    realID = 1;
+                    Log.d(TAG, "onClick||realID =" + realID);
+            //        startWriteBuffer();
+                    if (mTextureView0.isAvailable()) {
+                        Log.d(TAG, "available");
+                        setUpImageReader0();
+                        openCamera0(realID + "");
+                    } else {
+                        mTextureView0.setSurfaceTextureListener(mSurfaceTextureListener0);
+                    }
+                } else {
+                    uninit_camera();
+                    openFlag0 = false;
+                    open0Button.setText("打开真实摄像头");
+          //          stopWriteBuffer();
+                    closeCamera0();
+                    //       stopWriteBuffer();
+                }
+                break;
+            case R.id.open1:
+                if (!openFlag1) {
+                    openFlag1 = true;
+                    open1Button.setText("关闭虚拟摄像头");
+                    closeCamera1();
+                    realID = 0;
+                    Log.d(TAG, "onClick||realID =" + realID);
+                    if (mTextureView1.isAvailable()) {
+                        Log.d(TAG, "available");
+                        openCamera1(realID + "");
+                    } else {
+                        mTextureView1.setSurfaceTextureListener(mSurfaceTextureListener1);
+                    }
+                } else {
+                    openFlag1 = false;
+                    open1Button.setText("打开虚拟摄像头");
+                    closeCamera1();
+                    //       stopWriteBuffer();
+                }
+                break;
+        }
+    }
+
+    private void setUpImageReader0() {
+        /*
+        rawImageReader0 = ImageReader.newInstance
+                (PREVIEW_WIDTH_NOW, PREVIEW_HEIGHT_NOW, ImageFormat.JPEG, 1);
+        Log.d(TAG, "czlapp setUpImageReader0");
+        rawImageReader0.setOnImageAvailableListener(imageReader -> {
+            Image image = imageReader.acquireLatestImage();
+            new Thread(new ImageSaver(image, getActivity())).start();
+        }, mBackgroundHandler0);
+        */
+        rawImageReader0 = ImageReader.newInstance(PREVIEW_WIDTH_NOW, PREVIEW_HEIGHT_NOW,
+                ImageFormat.YUV_420_888, 2);
+        rawImageReader0.setOnImageAvailableListener(mOnImageAvailableListener, mBackgroundHandler0);
+        //mImageReader.setOnImageAvailableListener(mOnImageAvailableListener, null);
+        Log.i(TAG, "mImageReader created");
+    }
+
+    private void setUpImageReader1() {
+        rawImageReader1 = ImageReader.newInstance
+                (PREVIEW_WIDTH_NOW, PREVIEW_HEIGHT_NOW, ImageFormat.JPEG, 1);
+        rawImageReader1.setOnImageAvailableListener(imageReader -> {
+            Image image = imageReader.acquireLatestImage();
+            new Thread(new ImageSaver(image, getActivity())).start();
+        }, mBackgroundHandler1);
+    }
+
+    private void setUpConfigations() {
+        if (null != getActivity()) {
+            SharedPreferences mPref = PreferenceManager.getDefaultSharedPreferences(getActivity());
+            String resolution = mPref.getString("resolution", "720p");
+            boolean gps = mPref.getBoolean("gps", false);
+            Log.d(TAG, "resolution =" + resolution + "||gps =" + gps);
+
+            assert resolution != null;
+            switch (resolution) {
+                case "720p":
+                    PREVIEW_WIDTH_NOW = 1280;
+                    PREVIEW_HEIGHT_NOW = 720;
+                    break;
+                case "1080p":
+                    PREVIEW_WIDTH_NOW = 1920;
+                    PREVIEW_HEIGHT_NOW = 1080;
+                    break;
+                case "4k":
+                    PREVIEW_WIDTH_NOW = 3840;
+                    PREVIEW_HEIGHT_NOW = 2160;
+                    break;
+            }
+        }
+
+    }
+
+    public static class ImageSaver implements Runnable {
+        private Image mImage;
+        private File mImageFile;
+        private Context mContext;
+
+        public ImageSaver(Image image, Context context) {
+            mImage = image;
+            mContext = context;
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMddHHmmss", Locale.US);
+            String dateStr = sdf.format(new Date());
+            mImageFile = new File(mContext.getExternalFilesDir(null) +
+                    "/cameraSwitch_" + dateStr + ".jpg");
+            Log.d(TAG, "ImageSaver||mImageFile =" + mImageFile.getPath());
+        }
+
+        @Override
+        public void run() {
+            ByteBuffer buffer = mImage.getPlanes()[0].getBuffer();
+            byte[] data = new byte[buffer.remaining()];
+            buffer.get(data);
+            Log.d(TAG, "czlapp runxxxxxxxxxx");
+            FileOutputStream fos = null;
+            try {
+                fos = new FileOutputStream(mImageFile);
+                fos.write(data, 0, data.length);
+            } catch (IOException e) {
+                e.printStackTrace();
+            } finally {
+                mImageFile = null;
+                mImage.close();
+                if (fos != null) {
+                    try {
+                        fos.close();
+                        fos = null;
+                    } catch (IOException e) {
+                        e.printStackTrace();
+                    }
+                }
+            }
+        }
+    }
+
+    private ImageReader.OnImageAvailableListener mOnImageAvailableListener = new ImageReader.OnImageAvailableListener() {
+        @Override
+        public void onImageAvailable(ImageReader reader) {
+            //Log.i(TAG, "onImageAvailable--------------");
+            Image image = reader.acquireLatestImage();
+            if (image != null) {
+       //         int imageWidth = image.getWidth();
+      //          int imageHeight = image.getHeight();
+                byte[] yuvdata = YuvUtil.getBytesFromImageAsType(image, 2);
+     //           Log.i(TAG, "data68 SIZE=" + yuvdata.length);
+                //Log.i(TAG, "onImageAvailable image imageWidth=" + imageWidth + " imageHeight=" + imageHeight);
+                if(openFlag0 && readFlag){
+        //            Log.i(TAG, "startWriteBuffer YUV");
+                    startWriteBuffer(yuvdata);
+                }
+                image.close();
+            } else {
+                Log.i(TAG, "onImageAvailable image is null");
+            }
+/*
+            //if(time==5) {
+                int rgb[] = YuvUtil.decodeYUV420SP(data68, imageWidth, imageHeight);
+                Bitmap bitmap2 = Bitmap.createBitmap(rgb, 0, imageWidth,
+                        imageWidth, imageHeight,
+                        android.graphics.Bitmap.Config.ARGB_8888);
+                try {
+                    File newFile = new File(Environment.getExternalStorageDirectory(), "345.png");
+                    BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(newFile));
+                    bitmap2.compress(Bitmap.CompressFormat.PNG, 100, bos);
+                    bos.flush();
+                    bos.close();
+                    bitmap2.recycle();
+                } catch (Exception e) {
+
+                }
+            //}
+
+//            Message msg = Message.obtain();
+//            msg.obj = bitmap2;
+//            msg.what = 003;
+//            runHandler.sendMessage(msg);
+*/
+            image.close();
+        }
+    };
+
+    public void ImageReaderStart() {
+        //mImageReader = ImageReader.newInstance(1280, 720, ImageFormat.YUV_420_888, 2);
+        mImageReader = ImageReader.newInstance(PREVIEW_WIDTH_NOW, PREVIEW_HEIGHT_NOW,
+                ImageFormat.YUV_420_888, 2);
+        mImageReader.setOnImageAvailableListener(mOnImageAvailableListener, mBackgroundHandler0);
+        //mImageReader.setOnImageAvailableListener(mOnImageAvailableListener, null);
+        Log.i(TAG, "mImageReader created");
+    }
+
+    public native int init_camera(int width, int height);
+
+    public native int startWriteBuffer(byte[] buffer);
+
+    public native void uninit_camera();
+}
